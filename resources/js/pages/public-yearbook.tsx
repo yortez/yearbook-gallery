@@ -1,7 +1,16 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowUpRight, BookOpen, Check, Search, Send } from 'lucide-react';
+import {
+    ArrowRight,
+    ArrowUpRight,
+    BookOpen,
+    Check,
+    MessageSquare,
+    Search,
+    Send,
+} from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import PdfFirstPagePreview from '@/components/pdf-first-page-preview';
+import { Button } from '@/components/ui/button';
 import {
     Dialog,
     DialogContent,
@@ -10,6 +19,18 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { cn } from '@/lib/utils';
+
+type LayoutStatus = 'in_review' | 'approved' | 'needs_revision';
 
 type PublicLayout = {
     id: number;
@@ -23,20 +44,6 @@ type PublicLayout = {
         createdAt: string | null;
         isAddressed: boolean;
     }[];
-};
-
-type LayoutStatus = 'in_review' | 'approved' | 'needs_revision';
-
-const statusLabels: Record<LayoutStatus, string> = {
-    in_review: 'In review',
-    approved: 'Approved',
-    needs_revision: 'Needs revision',
-};
-
-const statusStyles: Record<LayoutStatus, string> = {
-    in_review: 'bg-[#f4ebd8] text-[#8b6528]',
-    approved: 'bg-[#e2ece4] text-[#31543e]',
-    needs_revision: 'bg-[#f3e5df] text-[#9e4f37]',
 };
 
 type NoteData = {
@@ -54,11 +61,64 @@ type ReviewDraft = {
     status?: LayoutStatus;
 };
 
+const statusMeta: Record<
+    LayoutStatus,
+    { label: string; chip: string; dot: string }
+> = {
+    in_review: {
+        label: 'In review',
+        chip: 'bg-amber-tint text-amber-ink',
+        dot: 'bg-amber',
+    },
+    approved: {
+        label: 'Approved',
+        chip: 'bg-leaf-tint text-leaf',
+        dot: 'bg-leaf-dot',
+    },
+    needs_revision: {
+        label: 'Needs revision',
+        chip: 'bg-rust-tint text-rust',
+        dot: 'bg-rust',
+    },
+};
+
+const statusOptions: { value: LayoutStatus; label: string }[] = [
+    { value: 'in_review', label: 'In review' },
+    { value: 'approved', label: 'Approved' },
+    { value: 'needs_revision', label: 'Needs revision' },
+];
+
 function isLayoutStatus(value: unknown): value is LayoutStatus {
     return (
         value === 'in_review' ||
         value === 'approved' ||
         value === 'needs_revision'
+    );
+}
+
+function ReviewStatusChip({
+    status,
+    className,
+}: {
+    status: LayoutStatus;
+    className?: string;
+}) {
+    const meta = statusMeta[status];
+
+    return (
+        <span
+            className={cn(
+                'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-[11px] font-semibold',
+                meta.chip,
+                className,
+            )}
+        >
+            <span
+                aria-hidden="true"
+                className={cn('size-1.5 rounded-full', meta.dot)}
+            />
+            {meta.label}
+        </span>
     );
 }
 
@@ -79,9 +139,7 @@ function loadReviewDraft(key: string): ReviewDraft | null {
         const draft = parsed as Partial<ReviewDraft>;
         const result: ReviewDraft = {
             client_name:
-                typeof draft.client_name === 'string'
-                    ? draft.client_name
-                    : '',
+                typeof draft.client_name === 'string' ? draft.client_name : '',
             note: typeof draft.note === 'string' ? draft.note : '',
             status: isLayoutStatus(draft.status) ? draft.status : undefined,
         };
@@ -106,9 +164,11 @@ function saveReviewDraft(key: string, draft: ReviewDraft): boolean {
     }
 }
 
-function PublicLayoutCard({ layout }: { layout: PublicLayout }) {
+function PublicEditionCard({ layout }: { layout: PublicLayout }) {
     const form = useForm<NoteData>({ client_name: '', note: '' });
     const review = useForm<StatusData>({ status: layout.status });
+    const [open, setOpen] = useState(false);
+    const [pane, setPane] = useState<'pdf' | 'review'>('pdf');
     const [submitted, setSubmitted] = useState(false);
     const [statusSaved, setStatusSaved] = useState(false);
     const [draftReady, setDraftReady] = useState(false);
@@ -158,6 +218,16 @@ function PublicLayoutCard({ layout }: { layout: PublicLayout }) {
         review.data.status,
     ]);
 
+    function handleOpenChange(nextOpen: boolean) {
+        setOpen(nextOpen);
+
+        if (nextOpen) {
+            setPane('pdf');
+            setSubmitted(false);
+            setStatusSaved(false);
+        }
+    }
+
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setSubmitted(false);
@@ -181,236 +251,347 @@ function PublicLayoutCard({ layout }: { layout: PublicLayout }) {
 
     return (
         <article className="group min-w-0">
-            <Dialog>
+            <Dialog open={open} onOpenChange={handleOpenChange}>
                 <DialogTrigger asChild>
                     <button
                         type="button"
                         aria-label={`Review ${layout.title} yearbook`}
-                        className="relative block aspect-[1.34/1] w-full overflow-hidden border border-[#d5d8cf] bg-[#e6e5dc] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#52715d]"
+                        className="relative block aspect-[4/3] w-full overflow-hidden border border-line bg-veil shadow-[0_18px_40px_-30px_rgba(32,59,44,0.65)] outline-none focus-visible:ring-2 focus-visible:ring-ink/25"
                     >
                         <PdfFirstPagePreview
                             title={layout.title}
                             url={layout.fileUrl}
                         />
-                        <span className="absolute inset-0 bg-[#203b2c]/0 transition-colors group-hover:bg-[#203b2c]/10" />
-                        <span className="absolute right-3 bottom-3 flex size-9 items-center justify-center bg-[#f3f1e9] text-[#203b2c] opacity-0 transition-opacity group-hover:opacity-100">
-                            <ArrowUpRight
-                                className="size-4"
-                                aria-hidden="true"
-                            />
-                        </span>
+                        <span
+                            aria-hidden="true"
+                            className="absolute inset-0 bg-ink/0 transition-colors group-hover:bg-ink/[0.06]"
+                        />
                     </button>
                 </DialogTrigger>
-                <div className="flex items-start justify-between gap-3 pt-3">
-                    <div className="min-w-0">
-                        <h3 className="truncate text-sm font-semibold text-[#283c2e]">
-                            {layout.title}
-                        </h3>
-                        <p className="mt-1 truncate text-xs text-[#788179]">
-                            {layout.schoolYear}
-                        </p>
-                    </div>
-                    <span className="shrink-0 pt-0.5 text-xs font-medium text-[#52715d]">
-                        Review yearbook
-                    </span>
-                </div>
-                <DialogContent className="h-[94dvh] max-h-[56rem] w-[calc(100%-1rem)] max-w-[88rem] grid-rows-[auto_minmax(12rem,0.8fr)_minmax(0,1fr)] gap-0 overflow-hidden rounded-md border-[#d6d7cd] bg-[#f3f1e9] p-0 sm:max-w-[88rem] md:min-h-[28rem] md:min-w-[40rem] md:resize md:grid-cols-[minmax(0,1.8fr)_minmax(20rem,0.8fr)] md:grid-rows-[auto_minmax(0,1fr)]">
-                    <DialogHeader className="border-b border-[#d6d7cd] px-5 py-4 pr-14 text-left md:col-span-2">
-                        <DialogTitle className="text-lg text-[#203b2c]">
-                            {layout.title}
-                        </DialogTitle>
-                        <DialogDescription className="text-xs text-[#788179]">
-                            {layout.schoolYear} · Unsent changes are saved as a
-                            draft on this device.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="min-h-0 bg-[#303431]">
-                        <iframe
-                            src={layout.fileUrl}
-                            title={`${layout.title} yearbook`}
-                            className="size-full border-0 bg-white"
-                        />
-                    </div>
-                    <aside className="min-h-0 overflow-y-auto border-t border-[#d6d7cd] px-5 py-4 md:border-t-0 md:border-l">
-                        <div className="flex items-center justify-between gap-2">
-                            <h3 className="text-xs font-semibold text-[#58645b]">
-                                Review status
-                            </h3>
-                            <span
-                                className={`px-2 py-1 text-[11px] font-medium ${statusStyles[layout.status]}`}
-                            >
-                                {statusLabels[layout.status]}
-                            </span>
-                        </div>
-                        <form
-                            onSubmit={updateStatus}
-                            className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2"
-                        >
-                            <label
-                                className="sr-only"
-                                htmlFor={`status-${layout.id}`}
-                            >
-                                Set review status
-                            </label>
-                            <select
-                                id={`status-${layout.id}`}
-                                value={review.data.status}
-                                onChange={(event) =>
-                                    review.setData(
-                                        'status',
-                                        event.target.value as LayoutStatus,
-                                    )
-                                }
-                                className="h-9 min-w-0 border border-[#d4d7ce] bg-white px-2 text-xs text-[#202923] outline-none focus:border-[#52715d] focus:ring-2 focus:ring-[#52715d]/15"
-                            >
-                                <option value="in_review">In review</option>
-                                <option value="approved">Approved</option>
-                                <option value="needs_revision">
-                                    Needs revision
-                                </option>
-                            </select>
-                            <button
-                                type="submit"
-                                disabled={review.processing}
-                                className="h-9 bg-[#203b2c] px-3 text-xs font-medium text-white transition-colors hover:bg-[#31543e] disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                                {review.processing ? 'Saving…' : 'Save status'}
-                            </button>
-                        </form>
-                        {review.errors.status && (
-                            <p className="mt-2 text-xs text-[#b13e31]">
-                                {review.errors.status}
-                            </p>
-                        )}
-                        {statusSaved && (
-                            <p
-                                role="status"
-                                className="mt-2 text-xs text-[#31543e]"
-                            >
-                                Status updated.
-                            </p>
-                        )}
-                        {draftSaved && (
-                            <p role="status" className="mt-2 text-xs text-[#31543e]">
-                                Draft saved on this device. Reopen this layout to
-                                continue.
-                            </p>
-                        )}
-                        {draftSaveFailed && (
-                            <p role="alert" className="mt-2 text-xs text-[#b13e31]">
-                                This browser could not save your draft. Keep this
-                                page open until you send it.
-                            </p>
-                        )}
 
-                        <section className="mt-5 border-t border-[#d6d7cd] pt-4">
-                            <h3 className="text-sm font-semibold text-[#283c2e]">
-                                Leave a note
-                            </h3>
-                            <form
-                                onSubmit={submit}
-                                className="mt-3 grid gap-3"
-                            >
-                                <label className="grid gap-1.5 text-xs font-medium text-[#58645b]">
-                                    Your name{' '}
-                                    <span className="font-normal">
-                                        (optional)
-                                    </span>
-                                    <input
-                                        value={form.data.client_name}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'client_name',
-                                                event.target.value,
-                                            )
-                                        }
-                                        maxLength={120}
-                                        className="h-9 min-w-0 border border-[#d4d7ce] bg-white px-3 text-sm text-[#202923] outline-none focus:border-[#52715d] focus:ring-2 focus:ring-[#52715d]/15"
-                                    />
-                                    {form.errors.client_name && (
-                                        <span className="text-[#b13e31]">
-                                            {form.errors.client_name}
-                                        </span>
-                                    )}
-                                </label>
-                                <label className="grid gap-1.5 text-xs font-medium text-[#58645b]">
-                                    Note
-                                    <textarea
-                                        value={form.data.note}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'note',
-                                                event.target.value,
-                                            )
-                                        }
-                                        maxLength={3000}
-                                        rows={5}
-                                        required
-                                        className="min-w-0 resize-y border border-[#d4d7ce] bg-white px-3 py-2 text-sm text-[#202923] outline-none focus:border-[#52715d] focus:ring-2 focus:ring-[#52715d]/15"
-                                    />
-                                    {form.errors.note && (
-                                        <span className="text-[#b13e31]">
-                                            {form.errors.note}
-                                        </span>
-                                    )}
-                                </label>
-                                {submitted && (
-                                    <p
-                                        role="status"
-                                        className="text-xs text-[#31543e]"
-                                    >
-                                        Your note was sent.
-                                    </p>
-                                )}
-                                <button
-                                    type="submit"
-                                    disabled={form.processing}
-                                    className="flex h-9 items-center justify-center gap-2 bg-[#203b2c] px-3 text-xs font-medium text-white transition-colors hover:bg-[#31543e] disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                    <Send
+                <div className="mt-4 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <h2 className="truncate text-sm font-semibold text-ink">
+                            {layout.title}
+                        </h2>
+                        <div className="mt-1.5 flex items-center gap-3 text-xs text-ink-muted">
+                            <span className="tabular-nums">
+                                {layout.schoolYear}
+                            </span>
+                            {layout.notes.length > 0 && (
+                                <span className="inline-flex items-center gap-1">
+                                    <MessageSquare
                                         className="size-3.5"
                                         aria-hidden="true"
                                     />
-                                    {form.processing
-                                        ? 'Sending…'
-                                        : 'Send note'}
-                                </button>
-                            </form>
-                            <div className="mt-4 border-t border-[#d6d7cd] pt-3">
-                                <h4 className="text-xs font-semibold text-[#283c2e]">
-                                    Submitted notes
-                                </h4>
+                                    <span className="tabular-nums">
+                                        {layout.notes.length}
+                                    </span>
+                                    <span className="sr-only">
+                                        submitted notes
+                                    </span>
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                    <ReviewStatusChip status={layout.status} />
+                </div>
+
+                <DialogTrigger asChild>
+                    <button
+                        type="button"
+                        className="mt-3 inline-flex items-center gap-1.5 py-1 text-[13px] font-medium text-ink underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
+                    >
+                        Review yearbook
+                        <ArrowRight className="size-3.5" aria-hidden="true" />
+                    </button>
+                </DialogTrigger>
+
+                <DialogContent className="h-[calc(100dvh-0.5rem)] w-[calc(100%-0.5rem)] max-w-[86rem] grid-rows-[auto_auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-lg border-line bg-paper p-0 text-ink sm:max-w-[86rem] md:h-[calc(100dvh-2rem)] md:max-h-[52rem] md:w-[calc(100%-2rem)] md:grid-rows-[auto_minmax(0,1fr)]">
+                    <DialogHeader className="flex flex-row flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3 pr-14 text-left md:px-6">
+                        <DialogTitle className="truncate text-[17px] font-semibold tracking-[-0.015em] text-ink">
+                            {layout.title}
+                        </DialogTitle>
+                        <DialogDescription className="text-xs text-ink-muted tabular-nums">
+                            School year {layout.schoolYear}
+                        </DialogDescription>
+                        <ReviewStatusChip
+                            status={layout.status}
+                            className="ml-1"
+                        />
+                    </DialogHeader>
+
+                    <div
+                        className="flex h-11 items-center gap-1 border-b border-line px-3 md:hidden"
+                        aria-label="Review views"
+                        role="group"
+                    >
+                        <button
+                            type="button"
+                            aria-pressed={pane === 'pdf'}
+                            onClick={() => setPane('pdf')}
+                            className={cn(
+                                'h-8 rounded-sm px-3 text-xs font-medium transition-colors',
+                                pane === 'pdf'
+                                    ? 'bg-veil text-ink'
+                                    : 'text-ink-soft hover:text-ink',
+                            )}
+                        >
+                            PDF
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={pane === 'review'}
+                            onClick={() => setPane('review')}
+                            className={cn(
+                                'h-8 rounded-sm px-3 text-xs font-medium transition-colors',
+                                pane === 'review'
+                                    ? 'bg-veil text-ink'
+                                    : 'text-ink-soft hover:text-ink',
+                            )}
+                        >
+                            Review
+                        </button>
+                    </div>
+
+                    <div className="grid min-h-0 md:grid-cols-[minmax(0,1fr)_24rem]">
+                        <div
+                            className={cn(
+                                'min-h-0 bg-[#303431]',
+                                pane === 'review' && 'hidden md:block',
+                            )}
+                        >
+                            <iframe
+                                src={layout.fileUrl}
+                                title={`${layout.title} yearbook`}
+                                className="size-full border-0 bg-white"
+                            />
+                        </div>
+
+                        <aside
+                            className={cn(
+                                'min-h-0 overflow-y-auto border-line bg-sheet md:flex md:flex-col md:overflow-hidden md:border-l',
+                                pane === 'pdf' && 'hidden md:flex',
+                            )}
+                        >
+                            <section className="border-b border-line-soft px-4 py-4">
+                                <h3 className="text-[13px] font-semibold text-ink">
+                                    Review status
+                                </h3>
+                                <form
+                                    onSubmit={updateStatus}
+                                    className="mt-2.5 flex items-center gap-2"
+                                >
+                                    <Select
+                                        value={review.data.status}
+                                        onValueChange={(value) =>
+                                            review.setData(
+                                                'status',
+                                                value as LayoutStatus,
+                                            )
+                                        }
+                                    >
+                                        <SelectTrigger
+                                            aria-label="Set review status"
+                                            className="h-9 flex-1 rounded-md border-line bg-white px-2.5 text-[13px] text-ink-body shadow-none focus-visible:border-ink focus-visible:ring-ink/15"
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {statusOptions.map((option) => (
+                                                <SelectItem
+                                                    key={option.value}
+                                                    value={option.value}
+                                                >
+                                                    {option.label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <Button
+                                        type="submit"
+                                        disabled={review.processing}
+                                        className="h-9 shrink-0 rounded-md bg-ink px-3 text-xs font-medium text-paper hover:bg-ink-body"
+                                    >
+                                        {review.processing
+                                            ? 'Saving…'
+                                            : 'Save status'}
+                                    </Button>
+                                </form>
+                                {review.errors.status && (
+                                    <p className="mt-2 text-xs text-destructive">
+                                        {review.errors.status}
+                                    </p>
+                                )}
+                                {statusSaved && (
+                                    <p
+                                        role="status"
+                                        className="mt-2 text-xs text-leaf"
+                                    >
+                                        Status updated.
+                                    </p>
+                                )}
+                            </section>
+
+                            <section className="border-b border-line-soft px-4 py-4">
+                                <h3 className="text-[13px] font-semibold text-ink">
+                                    Add a note
+                                </h3>
+                                <form
+                                    onSubmit={submit}
+                                    className="mt-3 grid gap-3"
+                                >
+                                    <div className="grid gap-1.5">
+                                        <Label
+                                            htmlFor={`client-name-${layout.id}`}
+                                            className="text-xs font-medium text-ink-soft"
+                                        >
+                                            Your name{' '}
+                                            <span className="font-normal text-ink-muted">
+                                                (optional)
+                                            </span>
+                                        </Label>
+                                        <Input
+                                            id={`client-name-${layout.id}`}
+                                            value={form.data.client_name}
+                                            onChange={(event) =>
+                                                form.setData(
+                                                    'client_name',
+                                                    event.target.value,
+                                                )
+                                            }
+                                            maxLength={120}
+                                            className="h-9 rounded-md border-line bg-white px-2.5 text-[13px] text-ink shadow-none placeholder:text-ink-faint focus-visible:border-ink focus-visible:ring-ink/15"
+                                        />
+                                        {form.errors.client_name && (
+                                            <span className="text-xs text-destructive">
+                                                {form.errors.client_name}
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <div className="grid gap-1.5">
+                                        <Label
+                                            htmlFor={`note-${layout.id}`}
+                                            className="text-xs font-medium text-ink-soft"
+                                        >
+                                            Note
+                                        </Label>
+                                        <textarea
+                                            id={`note-${layout.id}`}
+                                            value={form.data.note}
+                                            onChange={(event) =>
+                                                form.setData(
+                                                    'note',
+                                                    event.target.value,
+                                                )
+                                            }
+                                            maxLength={3000}
+                                            rows={4}
+                                            required
+                                            className="min-h-[104px] w-full resize-y rounded-md border border-line bg-white px-2.5 py-2 text-[13px] leading-5 text-ink-body shadow-none outline-none placeholder:text-ink-faint focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-ink/15"
+                                        />
+                                        {form.errors.note && (
+                                            <span className="text-xs text-destructive">
+                                                {form.errors.note}
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    {draftSaved && (
+                                        <p
+                                            role="status"
+                                            className="flex items-center gap-1.5 text-[11px] text-leaf"
+                                        >
+                                            <Check
+                                                className="size-3"
+                                                aria-hidden="true"
+                                            />
+                                            Draft saved on this device
+                                        </p>
+                                    )}
+                                    {draftSaveFailed && (
+                                        <p
+                                            role="alert"
+                                            className="text-[11px] text-destructive"
+                                        >
+                                            This browser could not save your
+                                            draft. Keep this page open until you
+                                            send it.
+                                        </p>
+                                    )}
+                                    {submitted && (
+                                        <p
+                                            role="status"
+                                            className="text-xs text-leaf"
+                                        >
+                                            Your note was sent.
+                                        </p>
+                                    )}
+
+                                    <Button
+                                        type="submit"
+                                        disabled={form.processing}
+                                        className="h-9 w-full gap-2 rounded-md bg-ink text-xs font-medium text-paper hover:bg-ink-body"
+                                    >
+                                        <Send
+                                            className="size-3.5"
+                                            aria-hidden="true"
+                                        />
+                                        {form.processing
+                                            ? 'Sending…'
+                                            : 'Send note'}
+                                    </Button>
+                                </form>
+                            </section>
+
+                            <section className="px-4 py-4 md:flex md:min-h-0 md:flex-1 md:flex-col">
+                                <div className="flex items-center justify-between">
+                                    <h3 className="text-[13px] font-semibold text-ink">
+                                        Submitted notes
+                                    </h3>
+                                    <span className="text-xs text-ink-muted tabular-nums">
+                                        {layout.notes.length}
+                                    </span>
+                                </div>
                                 {layout.notes.length > 0 ? (
-                                    <ul className="mt-2 grid gap-2">
+                                    <ul className="mt-3 grid gap-3 md:min-h-0 md:overflow-y-auto md:pr-1">
                                         {layout.notes.map((item) => (
                                             <li
                                                 key={item.id}
-                                                className="flex items-start gap-2"
+                                                className="flex items-start gap-2.5"
                                             >
                                                 <span
-                                                    role="img"
-                                                    aria-label={
+                                                    aria-hidden="true"
+                                                    className={cn(
+                                                        'mt-0.5 grid size-4 shrink-0 place-items-center',
                                                         item.isAddressed
-                                                            ? 'Completed'
-                                                            : 'Not completed'
-                                                    }
-                                                    className="mt-0.5 grid size-4 shrink-0 place-items-center border border-[#526056] text-[#31543e]"
+                                                            ? 'bg-leaf-tint text-leaf'
+                                                            : 'border border-line bg-white',
+                                                    )}
                                                 >
                                                     {item.isAddressed && (
-                                                        <Check
-                                                            className="size-3"
-                                                            aria-hidden="true"
-                                                        />
+                                                        <Check className="size-3" />
                                                     )}
                                                 </span>
-                                                <span className="min-w-0 flex-1">
+                                                <span className="min-w-0">
                                                     <span
-                                                        className={`block text-xs leading-4 text-[#58645b] ${item.isAddressed ? 'line-through' : ''}`}
+                                                        className={cn(
+                                                            'block text-[12.5px] leading-5',
+                                                            item.isAddressed
+                                                                ? 'text-ink-soft'
+                                                                : 'text-ink-body',
+                                                        )}
                                                     >
+                                                        <span className="sr-only">
+                                                            {item.isAddressed
+                                                                ? 'Addressed: '
+                                                                : 'Unaddressed: '}
+                                                        </span>
                                                         {item.note}
                                                     </span>
                                                     {item.createdAt && (
-                                                        <time className="mt-0.5 block text-[11px] italic text-[#788179]">
+                                                        <time className="mt-0.5 block text-[11px] text-ink-muted tabular-nums">
                                                             {item.createdAt}
                                                         </time>
                                                     )}
@@ -419,13 +600,13 @@ function PublicLayoutCard({ layout }: { layout: PublicLayout }) {
                                         ))}
                                     </ul>
                                 ) : (
-                                    <p className="mt-2 text-xs text-[#788179]">
+                                    <p className="mt-3 text-xs text-ink-muted">
                                         No notes submitted yet.
                                     </p>
                                 )}
-                            </div>
-                        </section>
-                    </aside>
+                            </section>
+                        </aside>
+                    </div>
                 </DialogContent>
             </Dialog>
         </article>
@@ -443,137 +624,150 @@ export default function PublicYearbook({
         (first, second) => second - first,
     );
     const visibleLayouts = layouts.filter((layout) => {
-        const matchesSearch =
-            `${layout.title} ${layout.schoolYear}`
-                .toLowerCase()
-                .includes(search.trim().toLowerCase());
+        const matchesSearch = `${layout.title} ${layout.schoolYear}`
+            .toLowerCase()
+            .includes(search.trim().toLowerCase());
 
         return (
             matchesSearch &&
             (selectedYear === 'all' || `${layout.schoolYear}` === selectedYear)
         );
     });
+    const isFiltered = search.trim() !== '' || selectedYear !== 'all';
+    const editionLabel = visibleLayouts.length === 1 ? 'edition' : 'editions';
+
+    function clearFilters() {
+        setSearch('');
+        setSelectedYear('all');
+    }
 
     return (
         <>
             <Head title="Yearbook library" />
-            <main className="min-h-screen bg-[#f3f1e9] px-4 py-6 text-[#202923] sm:px-7 lg:px-10 lg:py-9">
-                <div className="mx-auto max-w-370">
-                    <header className="flex items-center justify-between border-b border-[#d6d7cd] pb-5">
+            <main className="min-h-screen bg-paper px-4 pb-8 text-ink sm:px-8">
+                <div className="mx-auto w-full max-w-[1240px]">
+                    <header className="flex h-16 items-center justify-between border-b border-line">
                         <Link
                             href="/yearbooks"
-                            className="text-sm font-bold tracking-[0.2em] text-[#203b2c]"
+                            className="text-[15px] font-semibold tracking-[0.2em] text-ink"
                         >
                             PRIMUS
                         </Link>
-                        <span className="text-xs font-medium tracking-[0.14em] text-[#788179] uppercase">
-                            The yearbook library
-                        </span>
-                    </header>
-
-                    <section className="grid gap-8 border-b border-[#d6d7cd] py-9 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:py-14">
-                        <div>
-                            <p className="mb-3 text-[10px] font-semibold tracking-[0.2em] text-[#bd704c] uppercase">
-                                Stories worth keeping
-                            </p>
-                            <h1 className="max-w-3xl font-serif text-4xl leading-[1.05] text-[#203b2c] sm:text-5xl lg:text-6xl">
-                                The years,{' '}
-                                <span className="italic">in print.</span>
-                            </h1>
-                            <p className="mt-4 max-w-xl text-sm leading-6 text-[#687168]">
-                                Browse yearbooks shared by the PRIMUS community.
-                            </p>
-                        </div>
-                        <div className="flex items-center gap-3 border-l-2 border-[#c87551] py-1 pl-4 text-sm text-[#526056]">
-                            <BookOpen
-                                className="size-4 text-[#52715d]"
+                        <Link
+                            href="/login"
+                            className="inline-flex items-center gap-1.5 text-[13px] text-ink-soft transition-colors hover:text-ink focus-visible:underline focus-visible:outline-none"
+                        >
+                            Sign in
+                            <ArrowUpRight
+                                className="size-3.5"
                                 aria-hidden="true"
                             />
-                            <span>
-                                <strong className="font-semibold text-[#203b2c]">
-                                    {layouts.length}
-                                </strong>{' '}
-                                {layouts.length === 1 ? 'edition' : 'editions'}
+                        </Link>
+                    </header>
+
+                    <section className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5 pt-8 pb-8">
+                        <div className="flex items-baseline gap-3">
+                            <h1 className="text-[26px] leading-none font-semibold tracking-[-0.025em] text-ink sm:text-[28px]">
+                                Yearbook library
+                            </h1>
+                            <span className="text-[13px] text-ink-muted tabular-nums">
+                                {isFiltered
+                                    ? `${visibleLayouts.length} of ${layouts.length} ${editionLabel}`
+                                    : `${visibleLayouts.length} ${editionLabel}`}
                             </span>
                         </div>
-                    </section>
 
-                    <section aria-label="Published yearbooks" className="pt-7">
-                        <div className="flex flex-col gap-3 border-b border-[#d6d7cd] pb-4 sm:flex-row sm:items-center sm:justify-between">
-                            <h2 className="font-serif text-2xl text-[#203b2c]">
-                                Browse editions
-                            </h2>
-                            <div className="flex flex-col gap-3 sm:flex-row">
-                                <label className="flex h-10 items-center gap-2 border border-[#d4d7ce] bg-white px-3 sm:w-64">
-                                    <Search
-                                        className="size-4 shrink-0 text-[#7b857d]"
-                                        aria-hidden="true"
-                                    />
-                                    <span className="sr-only">
-                                        Search yearbooks
-                                    </span>
-                                    <input
-                                        value={search}
-                                        onChange={(event) =>
-                                            setSearch(event.target.value)
-                                        }
-                                        className="w-full bg-transparent text-sm outline-none placeholder:text-[#9aa19b]"
-                                        placeholder="Search editions…"
-                                    />
-                                </label>
-                                <label className="flex h-10 items-center gap-2 border border-[#d4d7ce] bg-white px-3 text-sm text-[#58645b]">
-                                    <span className="sr-only">
-                                        Filter by year
-                                    </span>
-                                    <select
-                                        value={selectedYear}
-                                        onChange={(event) =>
-                                            setSelectedYear(event.target.value)
-                                        }
-                                        className="h-full min-w-28 bg-transparent outline-none"
-                                    >
-                                        <option value="all">All years</option>
-                                        {years.map((year) => (
-                                            <option key={year} value={year}>
-                                                {year}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </label>
+                        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                            <div className="relative w-full sm:w-[264px]">
+                                <Search
+                                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted"
+                                    aria-hidden="true"
+                                />
+                                <Input
+                                    value={search}
+                                    onChange={(event) =>
+                                        setSearch(event.target.value)
+                                    }
+                                    placeholder="Search yearbooks"
+                                    aria-label="Search yearbooks"
+                                    className="h-10 w-full rounded-md border-line bg-white pr-3 pl-9 text-[13px] text-ink shadow-none placeholder:text-ink-faint focus-visible:border-ink focus-visible:ring-ink/15"
+                                />
                             </div>
+                            <Select
+                                value={selectedYear}
+                                onValueChange={setSelectedYear}
+                            >
+                                <SelectTrigger
+                                    aria-label="Filter by school year"
+                                    className="h-10 w-full rounded-md border-line bg-white px-3 text-[13px] text-ink-body shadow-none focus-visible:border-ink focus-visible:ring-ink/15 sm:w-[146px]"
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">
+                                        All years
+                                    </SelectItem>
+                                    {years.map((year) => (
+                                        <SelectItem
+                                            key={year}
+                                            value={`${year}`}
+                                        >
+                                            {year}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
-
-                        {visibleLayouts.length > 0 ? (
-                            <div className="grid gap-x-5 gap-y-8 pt-6 sm:grid-cols-2 lg:grid-cols-3">
-                                {visibleLayouts.map((layout) => (
-                                    <PublicLayoutCard key={layout.id} layout={layout} />
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="flex min-h-72 flex-col items-center justify-center px-6 text-center">
-                                <span className="mb-4 flex size-12 items-center justify-center bg-[#e6ebe3] text-[#52715d]">
-                                    <BookOpen
-                                        className="size-5"
-                                        aria-hidden="true"
-                                    />
-                                </span>
-                                <h3 className="font-serif text-xl text-[#283c2e]">
-                                    {layouts.length === 0
-                                        ? 'The collection is getting started.'
-                                        : 'No editions found.'}
-                                </h3>
-                                <p className="mt-2 max-w-sm text-sm leading-6 text-[#7a847c]">
-                                    {layouts.length === 0
-                                        ? 'Published yearbooks will appear here.'
-                                        : 'Try a different title or year.'}
-                                </p>
-                            </div>
-                        )}
                     </section>
 
-                    <footer className="mt-14 border-t border-[#d6d7cd] py-5 text-xs tracking-[0.14em] text-[#788179] uppercase">
-                        PRIMUS <span className="px-1 text-[#bd704c]">/</span>{' '}
-                        Yearbook archive
+                    {visibleLayouts.length > 0 ? (
+                        <section
+                            aria-label="Published yearbooks"
+                            className="grid grid-cols-1 gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3"
+                        >
+                            {visibleLayouts.map((layout) => (
+                                <PublicEditionCard
+                                    key={layout.id}
+                                    layout={layout}
+                                />
+                            ))}
+                        </section>
+                    ) : (
+                        <div className="grid place-items-center border border-line bg-sheet px-6 py-16 text-center">
+                            <span className="grid size-11 place-items-center rounded-md border border-line bg-paper text-ink-soft">
+                                <BookOpen
+                                    className="size-5"
+                                    aria-hidden="true"
+                                />
+                            </span>
+                            <h2 className="mt-4 text-[15px] font-semibold text-ink">
+                                {layouts.length === 0
+                                    ? 'No published yearbooks'
+                                    : 'No editions found'}
+                            </h2>
+                            <p className="mt-1.5 max-w-sm text-[13px] leading-6 text-ink-muted">
+                                {layouts.length === 0
+                                    ? 'Published yearbooks appear here once they are shared.'
+                                    : 'Try a different title or school year.'}
+                            </p>
+                            {layouts.length > 0 && isFiltered && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={clearFilters}
+                                    className="mt-5 h-9 rounded-md border-line bg-white px-4 text-[13px] text-ink-body hover:border-ink/40 hover:bg-white"
+                                >
+                                    Clear filters
+                                </Button>
+                            )}
+                        </div>
+                    )}
+
+                    <footer className="mt-16 flex items-center justify-between border-t border-line pt-5 text-xs text-ink-muted">
+                        <span className="tracking-[0.18em] text-ink-soft">
+                            PRIMUS
+                        </span>
+                        <span>Yearbook archive</span>
                     </footer>
                 </div>
             </main>

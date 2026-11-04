@@ -1,5 +1,11 @@
-import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { FileText } from 'lucide-react';
+// The default pdf.js build calls Map.prototype.getOrInsertComputed, which no
+// browser has shipped yet; the legacy build carries that polyfill.
+import {
+    getDocument,
+    GlobalWorkerOptions,
+} from 'pdfjs-dist/legacy/build/pdf.mjs';
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useEffect, useRef, useState } from 'react';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
@@ -146,7 +152,7 @@ export default function PdfFirstPagePreview({ title, url }: Props) {
             role="img"
             aria-label={`${title} first page preview`}
             aria-busy={status === 'loading'}
-            className="absolute inset-0 grid place-items-center overflow-hidden bg-[#e6e5dc]"
+            className="absolute inset-0 grid place-items-center overflow-hidden bg-veil"
         >
             <canvas
                 ref={canvasRef}
@@ -154,7 +160,13 @@ export default function PdfFirstPagePreview({ title, url }: Props) {
                 className={`pointer-events-none ${status === 'ready' ? '' : 'invisible'}`}
             />
             {status !== 'ready' && (
-                <span className="absolute text-xs text-[#788179]">
+                <span className="absolute flex flex-col items-center gap-2 px-4 text-center text-xs text-ink-muted">
+                    {status === 'error' && (
+                        <FileText
+                            className="size-6 text-ink-faint"
+                            aria-hidden="true"
+                        />
+                    )}
                     {status === 'loading'
                         ? 'Loading preview'
                         : 'Preview unavailable'}
