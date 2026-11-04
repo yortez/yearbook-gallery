@@ -25,15 +25,10 @@ class ProofController extends Controller
                 'section' => $proof->section,
                 'revision' => $proof->revision,
                 'status' => $proof->status,
-                'openIssues' => $proof->open_issues,
-                'checkedItems' => $proof->checked_items,
                 'updatedAt' => $proof->updated_at?->format('M j'),
             ]);
 
-        return Inertia::render('dashboard', [
-            'proofs' => $proofs,
-            'checklistTotal' => Proof::CHECKLIST_ITEMS,
-        ]);
+        return Inertia::render('dashboard', ['proofs' => $proofs]);
     }
 
     public function store(Request $request): RedirectResponse

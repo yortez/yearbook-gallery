@@ -7,6 +7,7 @@ import {
     FileUp,
     FolderOpen,
     Globe2,
+    History,
     Search,
     Trash2,
 } from 'lucide-react';
@@ -19,33 +20,375 @@ import {
     DialogContent,
     DialogDescription,
     DialogFooter,
+    DialogHeader,
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { dashboard } from '@/routes';
 
 type LayoutRecord = {
     id: number;
     title: string;
     schoolYear: number;
-    section: string;
     fileName: string;
     fileSize: number;
     isPublished: boolean;
+    status: LayoutStatus;
     updatedAt: string | null;
     fileUrl: string;
+    notes: {
+        id: number;
+        note: string;
+        createdAt: string | null;
+        isAddressed: boolean;
+        addressedInRevision: number | null;
+    }[];
+    revisions: {
+        id: number;
+        number: number;
+        fileName: string;
+        fileSize: number;
+        uploadedAt: string | null;
+        isCurrent: boolean;
+        addressedNotes: {
+            id: number;
+            note: string;
+        }[];
+        fileUrl: string;
+    }[];
+};
+
+type LayoutStatus = 'in_review' | 'approved' | 'needs_revision';
+
+const statusLabels: Record<LayoutStatus, string> = {
+    in_review: 'In review',
+    approved: 'Approved',
+    needs_revision: 'Needs revision',
+};
+
+const statusStyles: Record<LayoutStatus, string> = {
+    in_review: 'bg-[#f4ebd8] text-[#8b6528]',
+    approved: 'bg-[#e2ece4] text-[#31543e]',
+    needs_revision: 'bg-[#f3e5df] text-[#9e4f37]',
 };
 
 type UploadData = {
     title: string;
     school_year: string;
-    section: string;
     pdf: File | null;
     publish_to_clients: boolean;
 };
 
+type RevisionUploadData = {
+    pdf: File | null;
+    addressed_note_ids: number[];
+};
+
 function formatFileSize(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function LayoutNotes({ notes }: { notes: LayoutRecord['notes'] }) {
+    const clientNotes = notes.filter((note) => !note.isAddressed);
+    const completedNotes = notes.filter((note) => note.isAddressed);
+
+    if (notes.length === 0) {
+        return null;
+    }
+
+    function renderNote(note: LayoutRecord['notes'][number], completed: boolean) {
+        return (
+            <li key={note.id} className="flex items-start gap-2">
+                <span
+                    role="img"
+                    aria-label={completed ? 'Completed' : 'Not completed'}
+                    className="mt-0.5 grid size-4 shrink-0 place-items-center border border-[#526056] text-[#31543e]"
+                >
+                    {completed && <Check className="size-3" aria-hidden="true" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                    <span
+                        className={`block text-xs leading-4 text-[#58645b] ${completed ? 'line-through' : ''}`}
+                    >
+                        {note.note}
+                    </span>
+                    {note.createdAt && (
+                        <time className="mt-0.5 block text-[11px] italic text-[#788179]">
+                            {note.createdAt}
+                        </time>
+                    )}
+                </span>
+            </li>
+        );
+    }
+
+    return (
+        <section className="mt-4 border-t border-[#d6d7cd] pt-3">
+            <h4 className="text-xs font-semibold text-[#283c2e]">Client notes</h4>
+            {clientNotes.length > 0 && (
+                <ul className="mt-2 grid gap-2">
+                    {clientNotes.map((note) => renderNote(note, false))}
+                </ul>
+            )}
+            {completedNotes.length > 0 && (
+                <div className={clientNotes.length > 0 ? 'mt-3' : 'mt-2'}>
+                    <h5 className="text-xs font-semibold text-[#283c2e]">
+                        Completed
+                    </h5>
+                    <ul className="mt-2 grid gap-2">
+                        {completedNotes.map((note) => renderNote(note, true))}
+                    </ul>
+                </div>
+            )}
+        </section>
+    );
+}
+
+function LayoutRevisionHistoryDialog({ layout }: { layout: LayoutRecord }) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 border-line bg-white px-2.5 text-xs text-ink-body hover:border-ink/40 hover:bg-veil"
+                >
+                    <History className="size-3.5" aria-hidden="true" />
+                    Revision history
+                </Button>
+            </DialogTrigger>
+            <DialogContent className="gap-4 sm:max-w-xl">
+                <DialogHeader>
+                    <DialogTitle>Revision history</DialogTitle>
+                    <DialogDescription>
+                        View and open current and previous PDF uploads.
+                    </DialogDescription>
+                </DialogHeader>
+                {layout.revisions.length > 0 ? (
+                    <ol className="max-h-[60vh] divide-y divide-line overflow-y-auto border-y border-line">
+                        {layout.revisions.map((revision) => (
+                            <li
+                                key={revision.id}
+                                className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
+                            >
+                                <span className="min-w-0">
+                                    <span className="block truncate text-sm font-medium text-ink-body">
+                                        R{revision.number} · {revision.fileName}
+                                    </span>
+                                    <span className="text-xs text-ink-muted">
+                                        {revision.uploadedAt ?? 'Date unavailable'}
+                                        {' · '}
+                                        {formatFileSize(revision.fileSize)}
+                                        {revision.isCurrent && ' · Current'}
+                                    </span>
+                                </span>
+                                <Link
+                                    href={revision.fileUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-xs font-medium text-ink underline underline-offset-2"
+                                >
+                                    Open PDF
+                                </Link>
+                                {revision.addressedNotes.length > 0 && (
+                                    <details className="text-xs text-ink-muted sm:col-span-2">
+                                        <summary className="cursor-pointer">
+                                            Notes completed in this revision (
+                                            {revision.addressedNotes.length})
+                                        </summary>
+                                        <ul className="mt-2 grid gap-1 pl-4">
+                                            {revision.addressedNotes.map((note) => (
+                                                <li key={note.id}>{note.note}</li>
+                                            ))}
+                                        </ul>
+                                    </details>
+                                )}
+                            </li>
+                        ))}
+                    </ol>
+                ) : (
+                    <p className="py-6 text-center text-sm text-ink-muted">
+                        No revisions have been uploaded yet.
+                    </p>
+                )}
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function LayoutRevisionDialog({ layout }: { layout: LayoutRecord }) {
+    const [open, setOpen] = useState(false);
+    const upload = useForm<RevisionUploadData>({
+        pdf: null,
+        addressed_note_ids: [],
+    });
+
+    function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        upload.post(`/yearbook-layouts/${layout.id}/revisions`, {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                upload.reset();
+                setOpen(false);
+            },
+        });
+    }
+
+    function toggleNote(noteId: number) {
+        const selected = upload.data.addressed_note_ids.includes(noteId);
+        upload.setData(
+            'addressed_note_ids',
+            selected
+                ? upload.data.addressed_note_ids.filter((id) => id !== noteId)
+                : [...upload.data.addressed_note_ids, noteId],
+        );
+    }
+
+    const selectedNoteIds = new Set(upload.data.addressed_note_ids);
+    const openNotes = layout.notes.filter(
+        (note) => !note.isAddressed && !selectedNoteIds.has(note.id),
+    );
+    const completedNotes = layout.notes.filter(
+        (note) => note.isAddressed || selectedNoteIds.has(note.id),
+    );
+
+    function renderNoteRow(
+        note: LayoutRecord['notes'][number],
+        completed: boolean,
+    ) {
+        const selected = note.isAddressed || selectedNoteIds.has(note.id);
+
+        return (
+            <li key={note.id}>
+                <label className="flex items-start gap-3 py-2 text-sm">
+                    <input
+                        type="checkbox"
+                        checked={selected}
+                        disabled={note.isAddressed}
+                        aria-label={
+                            note.isAddressed
+                                ? 'Already completed'
+                                : selected
+                                  ? 'Move note back to Client notes'
+                                  : 'Move note to Completed'
+                        }
+                        onChange={() => toggleNote(note.id)}
+                        className="mt-0.5 size-5 shrink-0 accent-ink"
+                    />
+                    <span className="min-w-0 flex-1">
+                        <span
+                            className={`block whitespace-pre-wrap text-ink-body ${completed ? 'line-through' : ''}`}
+                        >
+                            {note.note}
+                        </span>
+                        {note.createdAt && (
+                            <time className="mt-0.5 block text-xs italic text-ink-muted">
+                                {note.createdAt}
+                            </time>
+                        )}
+                    </span>
+                </label>
+            </li>
+        );
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 border-line bg-white px-2.5 text-xs text-ink-body hover:border-ink/40 hover:bg-veil"
+                >
+                    <FileUp className="size-3.5" aria-hidden="true" />
+                    Upload revision
+                </Button>
+            </DialogTrigger>
+            <DialogContent className="gap-4 sm:max-w-xl">
+                <DialogHeader>
+                    <DialogTitle>Upload a replacement PDF</DialogTitle>
+                    <DialogDescription>
+                        This becomes the current layout and returns it to In
+                        review. Previous PDFs remain in revision history.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <fieldset className="grid gap-2">
+                    <legend className="text-sm font-semibold text-ink-body">
+                        Client notes
+                    </legend>
+                    {layout.notes.length === 0 ? (
+                        <p className="text-xs text-ink-muted">
+                            No client notes have been added to this layout.
+                        </p>
+                    ) : (
+                        <ul className="max-h-40 divide-y divide-line overflow-y-auto border-y border-line">
+                            {openNotes.map((note) => renderNoteRow(note, false))}
+                        </ul>
+                    )}
+                    {completedNotes.length > 0 && (
+                        <fieldset className="grid gap-1 pt-2">
+                            <legend className="text-sm font-semibold text-ink-body">
+                                Completed
+                            </legend>
+                            <ul className="max-h-32 divide-y divide-line overflow-y-auto border-y border-line">
+                                {completedNotes.map((note) =>
+                                    renderNoteRow(note, true),
+                                )}
+                            </ul>
+                        </fieldset>
+                    )}
+                    {upload.errors.addressed_note_ids && (
+                        <p className="text-xs text-destructive">
+                            {upload.errors.addressed_note_ids}
+                        </p>
+                    )}
+                </fieldset>
+
+                <form onSubmit={submit} className="grid gap-3">
+                    <label className="grid gap-1.5 text-xs font-medium text-ink-body">
+                        Replacement PDF
+                        <Input
+                            type="file"
+                            accept="application/pdf,.pdf"
+                            onChange={(event) =>
+                                upload.setData(
+                                    'pdf',
+                                    event.target.files?.[0] ?? null,
+                                )
+                            }
+                            aria-invalid={Boolean(upload.errors.pdf)}
+                            className="h-10 cursor-pointer border-line bg-white text-xs file:mr-3 file:h-full file:border-0 file:border-r file:border-line file:bg-paper file:px-3 file:text-xs file:font-medium file:text-ink-body"
+                            required
+                        />
+                        {upload.errors.pdf && (
+                            <span className="text-destructive">
+                                {upload.errors.pdf}
+                            </span>
+                        )}
+                    </label>
+                    <DialogFooter>
+                        <DialogClose asChild>
+                            <Button type="button" variant="outline">
+                                Cancel
+                            </Button>
+                        </DialogClose>
+                        <Button type="submit" disabled={upload.processing}>
+                            {upload.processing
+                                ? 'Uploading…'
+                                : 'Upload revision'}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
 }
 
 export default function Gallery({ layouts }: { layouts: LayoutRecord[] }) {
@@ -54,13 +397,12 @@ export default function Gallery({ layouts }: { layouts: LayoutRecord[] }) {
     const upload = useForm<UploadData>({
         title: '',
         school_year: new Date().getFullYear().toString(),
-        section: '',
         pdf: null,
         publish_to_clients: false,
     });
 
     const visibleLayouts = layouts.filter((layout) =>
-        `${layout.title} ${layout.section} ${layout.schoolYear}`
+        `${layout.title} ${layout.schoolYear}`
             .toLowerCase()
             .includes(search.trim().toLowerCase()),
     );
@@ -70,7 +412,7 @@ export default function Gallery({ layouts }: { layouts: LayoutRecord[] }) {
         upload.post('/yearbook-layouts', {
             forceFormData: true,
             preserveScroll: true,
-            onSuccess: () => upload.reset('title', 'section', 'pdf'),
+            onSuccess: () => upload.reset('title', 'pdf'),
         });
     }
 
@@ -155,50 +497,28 @@ export default function Gallery({ layouts }: { layouts: LayoutRecord[] }) {
                                         </span>
                                     )}
                                 </label>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <label className="grid gap-1.5 text-xs font-medium text-[#58645b]">
-                                        School year
-                                        <input
-                                            type="number"
-                                            min="1900"
-                                            max="2200"
-                                            value={upload.data.school_year}
-                                            onChange={(event) =>
-                                                upload.setData(
-                                                    'school_year',
-                                                    event.target.value,
-                                                )
-                                            }
-                                            className="h-10 min-w-0 border border-[#d4d7ce] bg-white px-3 text-sm text-[#202923] outline-none focus:border-[#52715d] focus:ring-2 focus:ring-[#52715d]/15"
-                                            required
-                                        />
-                                        {upload.errors.school_year && (
-                                            <span className="text-[#b13e31]">
-                                                {upload.errors.school_year}
-                                            </span>
-                                        )}
-                                    </label>
-                                    <label className="grid gap-1.5 text-xs font-medium text-[#58645b]">
-                                        Section
-                                        <input
-                                            value={upload.data.section}
-                                            onChange={(event) =>
-                                                upload.setData(
-                                                    'section',
-                                                    event.target.value,
-                                                )
-                                            }
-                                            className="h-10 min-w-0 border border-[#d4d7ce] bg-white px-3 text-sm text-[#202923] outline-none focus:border-[#52715d] focus:ring-2 focus:ring-[#52715d]/15"
-                                            placeholder="Seniors"
-                                            required
-                                        />
-                                        {upload.errors.section && (
-                                            <span className="text-[#b13e31]">
-                                                {upload.errors.section}
-                                            </span>
-                                        )}
-                                    </label>
-                                </div>
+                                <label className="grid gap-1.5 text-xs font-medium text-[#58645b]">
+                                    School year
+                                    <input
+                                        type="number"
+                                        min="1900"
+                                        max="2200"
+                                        value={upload.data.school_year}
+                                        onChange={(event) =>
+                                            upload.setData(
+                                                'school_year',
+                                                event.target.value,
+                                            )
+                                        }
+                                        className="h-10 min-w-0 border border-[#d4d7ce] bg-white px-3 text-sm text-[#202923] outline-none focus:border-[#52715d] focus:ring-2 focus:ring-[#52715d]/15"
+                                        required
+                                    />
+                                    {upload.errors.school_year && (
+                                        <span className="text-[#b13e31]">
+                                            {upload.errors.school_year}
+                                        </span>
+                                    )}
+                                </label>
                                 <label className="flex items-center gap-2 text-sm text-[#58645b]">
                                     <input
                                         type="checkbox"
@@ -343,13 +663,16 @@ export default function Gallery({ layouts }: { layouts: LayoutRecord[] }) {
                                                     <h3 className="truncate text-sm font-semibold text-[#283c2e]">
                                                         {layout.title}
                                                     </h3>
-                                                    <p className="mt-1 truncate text-xs text-[#788179]">
-                                                        {layout.section}{' '}
-                                                        <span className="px-1 text-[#bd704c]">
-                                                            /
-                                                        </span>{' '}
-                                                        {layout.schoolYear}
-                                                    </p>
+                                                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                                                        <p className="truncate text-xs text-[#788179]">
+                                                            {layout.schoolYear}
+                                                        </p>
+                                                        <span
+                                                            className={`px-2 py-1 text-[10px] font-medium ${statusStyles[layout.status]}`}
+                                                        >
+                                                            {statusLabels[layout.status]}
+                                                        </span>
+                                                    </div>
                                                 </div>
                                                 <div className="flex shrink-0 items-center gap-1">
                                                     <span className="pt-0.5 text-xs text-[#89918b] tabular-nums">
@@ -469,6 +792,13 @@ export default function Gallery({ layouts }: { layouts: LayoutRecord[] }) {
                                                     </Dialog>
                                                 </div>
                                             </div>
+                                            <div className="mt-3">
+                                                <div className="flex flex-wrap gap-2">
+                                                    <LayoutRevisionDialog layout={layout} />
+                                                    <LayoutRevisionHistoryDialog layout={layout} />
+                                                </div>
+                                            </div>
+                                            <LayoutNotes notes={layout.notes} />
                                         </article>
                                     ))}
                                 </div>
@@ -488,7 +818,7 @@ export default function Gallery({ layouts }: { layouts: LayoutRecord[] }) {
                                     <p className="mt-2 max-w-sm text-sm leading-6 text-[#7a847c]">
                                         {layouts.length === 0
                                             ? 'Add your first yearbook PDF and see it take its place in the collection.'
-                                            : 'Try another title, section, or year.'}
+                                            : 'Try another title or year.'}
                                     </p>
                                 </div>
                             )}

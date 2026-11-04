@@ -5,8 +5,6 @@ export type ProofRecord = {
     section: string;
     revision: string | null;
     status: string;
-    openIssues: number;
-    checkedItems: number;
     updatedAt: string | null;
 };
 
@@ -23,7 +21,6 @@ export type ProofStatistics = {
     total: number;
     inReview: number;
     approved: number;
-    openNotes: number;
 };
 
 export const PROOF_FILTERS: { id: ProofFilter; label: string }[] = [
@@ -76,9 +73,8 @@ export function proofStatistics(proofs: ProofRecord[]): ProofStatistics {
             total: statistics.total + 1,
             inReview: statistics.inReview + (isApproved(proof) ? 0 : 1),
             approved: statistics.approved + (isApproved(proof) ? 1 : 0),
-            openNotes: statistics.openNotes + proof.openIssues,
         }),
-        { total: 0, inReview: 0, approved: 0, openNotes: 0 },
+        { total: 0, inReview: 0, approved: 0 },
     );
 }
 

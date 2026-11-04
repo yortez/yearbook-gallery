@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ProofChecklistProgress } from '@/components/proofs/proof-checklist-progress';
 import { ProofFilterList } from '@/components/proofs/proof-filter-list';
 import { ProofStatusBadge } from '@/components/proofs/proof-status-badge';
 import { ProofUploadDialog } from '@/components/proofs/proof-upload-dialog';
@@ -38,11 +37,9 @@ import { dashboard } from '@/routes';
 
 function ProofRow({
     proof,
-    checklistTotal,
     onCopyLink,
 }: {
     proof: ProofRecord;
-    checklistTotal: number;
     onCopyLink: (proof: ProofRecord) => void;
 }) {
     return (
@@ -69,24 +66,6 @@ function ProofRow({
                         </span>
                     </span>
                 </Link>
-            </td>
-            <td className="px-3 py-2.5 text-[12.5px] text-ink-soft">
-                {proof.section}
-            </td>
-            <td className="px-3 py-2.5">
-                <ProofChecklistProgress
-                    checked={proof.checkedItems}
-                    total={checklistTotal}
-                />
-            </td>
-            <td className="px-3 py-2.5 text-[12px]">
-                {proof.openIssues === 0 ? (
-                    <span className="text-ink-faint">None</span>
-                ) : (
-                    <span className="font-medium text-rust">
-                        {proof.openIssues} open
-                    </span>
-                )}
             </td>
             <td className="px-3 py-2.5">
                 <ProofStatusBadge status={proof.status} />
@@ -131,13 +110,7 @@ function ProofRow({
     );
 }
 
-export default function Dashboard({
-    proofs,
-    checklistTotal,
-}: {
-    proofs: ProofRecord[];
-    checklistTotal: number;
-}) {
+export default function Dashboard({ proofs }: { proofs: ProofRecord[] }) {
     const [activeFilter, setActiveFilter] = useState<ProofFilter>('all');
     const [search, setSearch] = useState('');
     const [uploadOpen, setUploadOpen] = useState(false);
@@ -178,7 +151,6 @@ export default function Dashboard({
             tone: 'text-amber-ink',
         },
         { label: 'Approved', value: statistics.approved, tone: 'text-leaf' },
-        { label: 'Open notes', value: statistics.openNotes, tone: 'text-rust' },
     ];
 
     function clearFilters() {
@@ -279,7 +251,7 @@ export default function Dashboard({
                     <div className="mt-4 overflow-hidden rounded-lg border border-line bg-sheet">
                         {yearGroups.length > 0 ? (
                             <div className="overflow-x-auto">
-                                <table className="w-full min-w-[900px] border-collapse text-left">
+                                <table className="w-full min-w-[620px] border-collapse text-left">
                                     <caption className="sr-only">
                                         Proofs grouped by school year
                                     </caption>
@@ -290,24 +262,6 @@ export default function Dashboard({
                                                 className="px-4 py-2.5 font-semibold"
                                             >
                                                 Proof
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className="px-3 py-2.5 font-semibold"
-                                            >
-                                                Section
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className="px-3 py-2.5 font-semibold"
-                                            >
-                                                Review checks
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className="px-3 py-2.5 font-semibold"
-                                            >
-                                                Open notes
                                             </th>
                                             <th
                                                 scope="col"
@@ -337,7 +291,7 @@ export default function Dashboard({
                                             <tr className="bg-veil/70">
                                                 <th
                                                     scope="colgroup"
-                                                    colSpan={7}
+                                                    colSpan={4}
                                                     className="border-t border-line px-4 py-2 text-left font-normal"
                                                 >
                                                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -373,9 +327,6 @@ export default function Dashboard({
                                                 <ProofRow
                                                     key={proof.id}
                                                     proof={proof}
-                                                    checklistTotal={
-                                                        checklistTotal
-                                                    }
                                                     onCopyLink={copyProofLink}
                                                 />
                                             ))}

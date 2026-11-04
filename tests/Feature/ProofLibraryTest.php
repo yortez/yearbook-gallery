@@ -33,11 +33,9 @@ class ProofLibraryTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('dashboard')
-                ->where('checklistTotal', Proof::CHECKLIST_ITEMS)
                 ->has('proofs', 1)
                 ->where('proofs.0.title', 'Spring annual')
-                ->where('proofs.0.status', Proof::STATUS_IN_REVIEW)
-                ->where('proofs.0.checkedItems', 0));
+                ->where('proofs.0.status', Proof::STATUS_IN_REVIEW));
     }
 
     public function test_users_can_add_a_proof(): void
