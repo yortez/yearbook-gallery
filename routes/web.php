@@ -1,0 +1,25 @@
+<?php
+
+use App\Http\Controllers\ProofController;
+use App\Http\Controllers\YearbookLayoutController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', [YearbookLayoutController::class, 'publicIndex'])->name('home');
+
+Route::get('yearbooks', [YearbookLayoutController::class, 'publicIndex'])->name('public-yearbooks.index');
+Route::get('yearbooks/{layout}/file', [YearbookLayoutController::class, 'publicFile'])->name('public-yearbooks.file');
+
+Route::middleware(['auth'])->group(function () {
+    Route::get('dashboard', [YearbookLayoutController::class, 'index'])->name('dashboard');
+    Route::get('yearbook-layouts', [YearbookLayoutController::class, 'index'])->name('layouts.index');
+    Route::post('yearbook-layouts', [YearbookLayoutController::class, 'store'])->name('layouts.store');
+    Route::get('yearbook-layouts/{layout}/file', [YearbookLayoutController::class, 'file'])->name('layouts.file');
+    Route::delete('yearbook-layouts/{layout}', [YearbookLayoutController::class, 'destroy'])->name('layouts.destroy');
+    Route::patch('yearbook-layouts/{layout}/publication', [YearbookLayoutController::class, 'updatePublication'])->name('layouts.publication.update');
+
+    Route::get('proofs', [ProofController::class, 'index'])->name('proofs.index');
+    Route::post('proofs', [ProofController::class, 'store'])->name('proofs.store');
+    Route::get('proofs/{proof}/file', [ProofController::class, 'file'])->name('proofs.file');
+});
+
+require __DIR__.'/settings.php';
